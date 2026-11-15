@@ -97,6 +97,16 @@ public final class RequestDispatcher {
                 output.add("bid", gson.toJsonTree(result.bid()));
                 output.add("auction", gson.toJsonTree(result.auction()));
             }
+            case SET_AUTO_BID -> {
+                var result = auctions.setAutoBid(actor(request), number(input, "auctionId"),
+                        number(input, "maxBidVnd"), number(input, "incrementVnd"));
+                output.add("autoBid", gson.toJsonTree(result.autoBid()));
+                output.add("auction", gson.toJsonTree(result.auction()));
+            }
+            case GET_AUTO_BID -> output.add("autoBid", gson.toJsonTree(
+                    auctions.getAutoBid(actor(request), number(input, "auctionId"))));
+            case REMOVE_AUTO_BID -> auctions.removeAutoBid(actor(request),
+                    number(input, "auctionId"));
             case GET_BIDS, GET_BID_HISTORY -> output.add("bids", gson.toJsonTree(
                     auctions.getBids(number(input, "auctionId"))));
             case SUBSCRIBE_AUCTION -> {
