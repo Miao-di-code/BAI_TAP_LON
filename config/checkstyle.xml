@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- Khai bao phien ban XML chuan 1.0 -->
+
+<!DOCTYPE module PUBLIC
+        "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+        "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!-- Khai bao file DTD chuan 1.3 cua Checkstyle de kiem tra tinh hop le cua file cau hinh -->
+
+<module name="Checker">
+    <!-- Module goc cao nhat, quan ly toan bo qua trinh quet quy tac cua Checkstyle -->
+
+    <property name="charset" value="UTF-8"/>
+    <!-- Quy dinh doc tat ca file ma nguon Java theo chuan ma hoa UTF-8 -->
+
+    <module name="TreeWalker">
+        <!-- Bo phan tich cu phap Java, duyet qua tung class, ham va cau lenh de kiem tra -->
+
+        <module name="AvoidStarImport"/>
+        <!-- Cam import kieu dau sao (vd: import java.util.*;), bat buoc import cu the tung class -->
+
+        <module name="EmptyBlock"/>
+        <!-- Cam de khoi lenh {} trong rong (vd: catch (Exception e) {}), tranh nuot loi am tham -->
+
+    </module>
+</module>
