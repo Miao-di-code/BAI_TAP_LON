@@ -42,9 +42,10 @@ class DatabaseInitializerTest {
         try (Connection connection = reopened.openConnection();
              Statement statement = connection.createStatement()) {
             try (ResultSet result = statement.executeQuery("SELECT count(*) FROM sqlite_master "
-                    + "WHERE type='table' AND name IN ('users','items','auctions','bids')")) {
+                    + "WHERE type='table' AND name IN "
+                    + "('users','items','auctions','bids','auto_bids')")) {
                 result.next();
-                assertEquals(4, result.getInt(1));
+                assertEquals(5, result.getInt(1));
             }
             assertNotNull(userDao.findById(connection, seller.id()));
             assertThrows(SQLException.class, () -> statement.executeUpdate(

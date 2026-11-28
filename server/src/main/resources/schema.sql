@@ -36,6 +36,16 @@ CREATE TABLE IF NOT EXISTS bids (
     created_at_ms INTEGER NOT NULL CHECK (created_at_ms >= 0)
 );
 
+CREATE TABLE IF NOT EXISTS auto_bids (
+    id INTEGER PRIMARY KEY,
+    auction_id INTEGER NOT NULL REFERENCES auctions(id),
+    bidder_user_id INTEGER NOT NULL REFERENCES users(id),
+    max_bid_vnd INTEGER NOT NULL CHECK (max_bid_vnd > 0),
+    increment_vnd INTEGER NOT NULL CHECK (increment_vnd > 0),
+    created_at_ms INTEGER NOT NULL CHECK (created_at_ms >= 0),
+    UNIQUE (auction_id, bidder_user_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_items_seller ON items(seller_id);
 CREATE INDEX IF NOT EXISTS idx_auctions_status_end ON auctions(status, end_at_ms);
 CREATE INDEX IF NOT EXISTS idx_bids_auction_time ON bids(auction_id, created_at_ms, id);
