@@ -24,4 +24,22 @@ class ModelTest {
         assertInstanceOf(Vehicle.class, ItemCategory.VEHICLE.factory()
                 .create(3, 2, "Bike", "Used", 100, "Make"));
     }
+
+    @Test
+    void userHierarchyReturnsRolesAndValidatesInputs() {
+        User bidder = new Bidder(1, "bidder_1", "Bidder One");
+        User seller = new Seller(2, "seller_1", "Seller One");
+        User admin = new Admin(3, "admin_1", "Admin One");
+
+        assertEquals(1, bidder.getId());
+        assertEquals("bidder_1", bidder.getUsername());
+        assertEquals("Bidder One", bidder.getDisplayName());
+        assertEquals(UserRole.BIDDER, bidder.getRole());
+        assertEquals(UserRole.SELLER, seller.getRole());
+        assertEquals(UserRole.ADMIN, admin.getRole());
+
+        assertThrows(IllegalArgumentException.class, () -> new Bidder(0, "u", "Name"));
+        assertThrows(IllegalArgumentException.class, () -> new Seller(1, " ", "Name"));
+        assertThrows(IllegalArgumentException.class, () -> new Admin(1, "admin", " "));
+    }
 }
