@@ -97,4 +97,16 @@ public final class AuctionDao {
                 rows.getLong("current_price_vnd"), leaderId,
                 AuctionStatus.valueOf(rows.getString("status")));
     }
+
+    public boolean extendEnd(Connection connection, long id, long oldEnd, long newEnd)
+            throws SQLException {
+        try (PreparedStatement sql = connection.prepareStatement(
+                "UPDATE auctions SET end_at_ms = ? WHERE id = ? AND end_at_ms = ? "
+                        + "AND status = 'RUNNING'")) {
+            sql.setLong(1, newEnd);
+            sql.setLong(2, id);
+            sql.setLong(3, oldEnd);
+            return sql.executeUpdate() == 1;
+        }
+    }
 }
