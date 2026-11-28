@@ -1,6 +1,7 @@
 package com.btl.auction.server.service;
 
 import com.btl.auction.common.dto.AuctionDto;
+import com.btl.auction.common.dto.AutoBidDto;
 import com.btl.auction.common.dto.BidDto;
 import com.btl.auction.common.dto.ItemDto;
 import com.btl.auction.common.model.AuctionStatus;
@@ -8,10 +9,7 @@ import com.btl.auction.common.model.UserRole;
 import com.btl.auction.common.protocol.ErrorCode;
 import com.btl.auction.common.protocol.EventMessage;
 import com.btl.auction.common.protocol.EventType;
-import com.btl.auction.server.dao.AuctionDao;
-import com.btl.auction.server.dao.BidDao;
-import com.btl.auction.server.dao.ItemDao;
-import com.btl.auction.server.dao.UserDao;
+import com.btl.auction.server.dao.*;
 import com.btl.auction.server.db.Database;
 import com.btl.auction.server.db.Transactions;
 import com.btl.auction.server.event.AuctionEventPublisher;
@@ -32,6 +30,13 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
     private record BidCommit(BidDto bid, AuctionDto auction, List<EventMessage> events) { //Gói dữ liệu dùng nội bộ(placeBid)
     }
 
+    public record AutoBidResult(AutoBidDto autoBid, AuctionDto auction) {
+    }
+
+    private record AutoBidCommit(AutoBidDto autoBid, AuctionDto auction,
+                                 List<EventMessage> events) {
+    }
+
     private final Database database;        //Tính đóng gói
     private final Clock clock;
     private final AuctionEventPublisher publisher;
@@ -41,11 +46,19 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
     private final ItemDao items = new ItemDao();
     private final UserDao users = new UserDao();
     private final Gson gson = new Gson();
+    private final AntiSnipingPolicy antiSniping;
+    private final AutoBidDao autoBids = new AutoBidDao();
 
     public AuctionService(Database database, Clock clock, AuctionEventPublisher publisher) {
+        this(database, clock, publisher, AntiSnipingPolicy.disabled());
+    }
+
+    public AuctionService(Database database, Clock clock, AuctionEventPublisher publisher,
+                          AntiSnipingPolicy antiSniping) {
         this.database = Objects.requireNonNull(database, "database");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.publisher = Objects.requireNonNull(publisher, "publisher");
+        this.antiSniping = Objects.requireNonNull(antiSniping, "antiSniping");
     }
 
     //Tạo phiên đấu giá mới.
@@ -261,5 +274,78 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
             payload.add("bid", gson.toJsonTree(bid));
         }//Nếu sk có kèm thông tin lượt đặt giá (bid != null) -> gắn thêm nhánh bid.Ngc lại thì bỏ qua.
         return new EventMessage(type, auction.id(), payload);//Tạo ra payload rồi đóng gói vào EventMessage.
+    }
+
+    private AuctionDto extendIfNeeded(Connection connection, AuctionDto auction, long now,
+                                      List<EventMessage> emitted) throws SQLException {
+        long newEnd = antiSniping.endAfterAcceptedBid(now, auction.endAtEpochMs());
+        if (newEnd == auction.endAtEpochMs()) {
+            return auction;
+        }
+        if (!auctions.extendEnd(connection, auction.id(), auction.endAtEpochMs(), newEnd)) {
+            throw new ServiceException(ErrorCode.CONFLICT, "Auction end time changed");
+        }
+        AuctionDto extended = requireAuction(connection, auction.id());
+        emitted.add(event(EventType.AUCTION_EXTENDED, extended, null));
+        return extended;
+    }
+
+    public AutoBidResult setAutoBid(long bidderId, long auctionId, long maxBidVnd,
+                                    long incrementVnd) {
+        refreshOne(auctionId, clock.millis());
+        AutoBidResult result = locked(auctionId, () -> {
+            AutoBidCommit committed = Transactions.write(database, connection -> {
+                requireBidder(connection, bidderId);
+                AuctionDto auction = requireAuction(connection, auctionId);
+                long now = clock.millis();
+                requireRunning(auction, now);
+                if (maxBidVnd <= auction.currentPriceVnd() || incrementVnd <= 0) {
+                    throw new ServiceException(ErrorCode.VALIDATION_ERROR,
+                            "Max bid must exceed current price and increment must be positive");
+                }
+                AutoBidDto config = autoBids.save(connection, auctionId, bidderId,
+                        maxBidVnd, incrementVnd, now);
+                List<EventMessage> emitted = new ArrayList<>();
+                AuctionDto updated = resolveAutoBid(connection, auction, now, emitted);
+                if (!emitted.isEmpty()) {
+                    updated = extendIfNeeded(connection, updated, now, emitted);
+                }
+                return new AutoBidCommit(config, updated, emitted);
+            });
+            committed.events().forEach(publisher::enqueue);
+            return new AutoBidResult(committed.autoBid(), committed.auction());
+        });
+        publisher.drain(auctionId);
+        return result;
+    }
+
+    public AutoBidDto getAutoBid(long bidderId, long auctionId) {
+        return Transactions.read(database, connection -> {
+            requireBidder(connection, bidderId);
+            requireAuction(connection, auctionId);
+            return autoBids.find(connection, auctionId, bidderId);
+        });
+    }
+
+    public void removeAutoBid(long bidderId, long auctionId) {
+        locked(auctionId, () -> Transactions.write(database, connection -> {
+            requireBidder(connection, bidderId);
+            requireAuction(connection, auctionId);
+            autoBids.delete(connection, auctionId, bidderId);
+            return null;
+        }));
+    }
+
+    private AuctionDto resolveAutoBid(Connection connection, AuctionDto auction, long now,
+                                      List<EventMessage> emitted) throws SQLException {
+        AutoBidCalculator.Decision decision = AutoBidCalculator.next(
+                autoBids.list(connection, auction.id()), auction.currentPriceVnd(),
+                auction.leaderUserId());
+        if (decision != null) {
+            recordBid(connection, auction, decision.bidder().bidderUserId(),
+                    decision.amountVnd(), now, emitted);
+            return requireAuction(connection, auction.id());
+        }
+        return auction;
     }
 }

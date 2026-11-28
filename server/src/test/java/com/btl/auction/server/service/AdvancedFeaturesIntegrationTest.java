@@ -63,6 +63,10 @@ class AdvancedFeaturesIntegrationTest {
         return auth.register(username, username, "password123", role).id();
     }
 
+    private AuctionService service(AntiSnipingPolicy policy) {
+        return new AuctionService(database, clock, publisher, policy);
+    }
+
     private ErrorCode code(Runnable action) {
         return assertThrows(ServiceException.class, action::run).getCode();
     }
@@ -81,5 +85,36 @@ class AdvancedFeaturesIntegrationTest {
         @Override public ZoneId getZone() { return ZoneId.of("UTC"); }
         @Override public Clock withZone(ZoneId zone) { return this; }
         @Override public Instant instant() { return Instant.ofEpochMilli(now.get()); }
+    }
+
+    @Test
+    void autoBidCapsPriorityAuthorizationAndHistoryRemainConsistent() {
+        AuctionService service = service(AntiSnipingPolicy.disabled());
+        long seller = user("seller_adv", UserRole.SELLER);
+        long first = user("bidder_adv_a", UserRole.BIDDER);
+        long second = user("bidder_adv_b", UserRole.BIDDER);
+        long manual = user("bidder_adv_c", UserRole.BIDDER);
+        AuctionDto auction = auction(service, seller, 1_060_000);
+        assertEquals(ErrorCode.FORBIDDEN, code(() -> service.setAutoBid(seller,
+                auction.id(), 200, 10)));
+        assertEquals(ErrorCode.VALIDATION_ERROR, code(() -> service.setAutoBid(first,
+                auction.id(), 100, 10)));
+        assertEquals(110, service.setAutoBid(first, auction.id(), 200, 10)
+                .auction().currentPriceVnd());
+        assertEquals(190, service.setAutoBid(second, auction.id(), 180, 5)
+                .auction().currentPriceVnd());
+        assertEquals(first, service.getAuction(auction.id()).leaderUserId());
+        assertNull(service.getAutoBid(manual, auction.id()));
+        assertEquals(200, service.placeBid(manual, auction.id(), 195)
+                .auction().currentPriceVnd());
+        assertEquals(ErrorCode.BID_TOO_LOW, code(() -> service.placeBid(manual,
+                auction.id(), 200)));
+        assertEquals(201, service.placeBid(manual, auction.id(), 201)
+                .auction().currentPriceVnd());
+        assertEquals(manual, service.getAuction(auction.id()).leaderUserId());
+        assertEquals(List.of(110L, 190L, 195L, 200L, 201L), service.getBids(auction.id())
+                .stream().map(bid -> bid.amountVnd()).toList());
+        service.removeAutoBid(second, auction.id());
+        assertNull(service.getAutoBid(second, auction.id()));
     }
 }
