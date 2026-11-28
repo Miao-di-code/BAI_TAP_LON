@@ -128,6 +128,8 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
                 List<EventMessage> emitted = new ArrayList<>(); //Tạo danh sách sự kiện tạm.
                 BidDto bid = recordBid(connection, auction, bidderId, amountVnd, now, emitted); //Ghi db bằng hàm phụ recordBid.
                 AuctionDto updated = requireAuction(connection, auctionId); //Đọc lại phiên cập nhật.
+                updated = resolveAutoBid(connection, updated, now, emitted);
+                updated = extendIfNeeded(connection, updated, now, emitted);
                 return new BidCommit(bid, updated, emitted); //Gói cả 3 thứ trên lại.
             });
             committed.events().forEach(publisher::enqueue);//cách viết tắt của Lambda(event -> publisher.enqueue(event)).
