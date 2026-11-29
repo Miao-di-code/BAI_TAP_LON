@@ -9,7 +9,6 @@ import com.btl.auction.common.model.UserRole;
 import com.btl.auction.common.protocol.ErrorCode;
 import com.btl.auction.common.protocol.EventMessage;
 import com.btl.auction.common.protocol.EventType;
-import com.btl.auction.server.dao.*;
 import com.btl.auction.server.db.Database;
 import com.btl.auction.server.db.Transactions;
 import com.btl.auction.server.event.AuctionEventPublisher;
@@ -22,6 +21,11 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.Objects;
 import java.util.concurrent.Callable;
+import com.btl.auction.server.dao.AuctionDao;
+import com.btl.auction.server.dao.AutoBidDao;
+import com.btl.auction.server.dao.BidDao;
+import com.btl.auction.server.dao.ItemDao;
+import com.btl.auction.server.dao.UserDao;
 
 public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
     public record BidResult(BidDto bid, AuctionDto auction) { //Gói kết quả trả về cho network sau khi đặt giá thành công
@@ -128,6 +132,8 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
                 List<EventMessage> emitted = new ArrayList<>(); //Tạo danh sách sự kiện tạm.
                 BidDto bid = recordBid(connection, auction, bidderId, amountVnd, now, emitted); //Ghi db bằng hàm phụ recordBid.
                 AuctionDto updated = requireAuction(connection, auctionId); //Đọc lại phiên cập nhật.
+                updated = resolveAutoBid(connection, updated, now, emitted);
+                updated = extendIfNeeded(connection, updated, now, emitted);
                 return new BidCommit(bid, updated, emitted); //Gói cả 3 thứ trên lại.
             });
             committed.events().forEach(publisher::enqueue);//cách viết tắt của Lambda(event -> publisher.enqueue(event)).
