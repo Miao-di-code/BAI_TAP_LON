@@ -14,10 +14,14 @@ import com.btl.auction.common.model.ItemCategory;
 import com.btl.auction.common.model.UserRole;
 import com.btl.auction.common.protocol.ErrorCode;
 import com.btl.auction.server.dao.AuctionDao;
+import com.btl.auction.server.dao.AutoBidDao;
 import com.btl.auction.server.dao.BidDao;
 import com.btl.auction.server.dao.ItemDao;
 import com.btl.auction.server.dao.UserDao;
 import com.btl.auction.server.service.ServiceException;
+import com.btl.auction.server.service.SnapshotService;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -127,6 +131,79 @@ class DatabaseInitializerTest {
             assertNull(userDao.findByUsername(connection, "temp_seller"));
             assertNull(userDao.findByUsername(connection, "temp_bidder"));
             assertEquals(0, itemDao.list(connection, null).size());
+            return null;
+        });
+    }
+
+    @Test
+    void upgradesExistingV1DatabaseWithoutLosingRows() throws Exception {
+        Path path = tempDir.resolve("old.db");
+        Database old = new Database(path);
+        String schema;
+        try (InputStream input = getClass().getResourceAsStream("/db/schema.sql")) {
+            schema = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        try (Connection connection = old.openConnection();
+             Statement statement = connection.createStatement()) {
+            for (String sql : schema.split(";")) {
+                if (!sql.isBlank()) {
+                    statement.execute(sql);
+                }
+            }
+            statement.executeUpdate("INSERT INTO users(username,display_name,password_hash,role,"
+                    + "created_at_ms) VALUES ('old','Old','hash','BIDDER',1)");
+            statement.execute("PRAGMA user_version=1");
+        }
+        Database upgraded = DatabaseInitializer.initialize(path);
+        try (Connection connection = upgraded.openConnection();
+             Statement statement = connection.createStatement()) {
+            try (ResultSet users = statement.executeQuery("SELECT COUNT(*) FROM users")) {
+                users.next();
+                assertEquals(1, users.getInt(1));
+            }
+            try (ResultSet autoBids = statement.executeQuery("SELECT COUNT(*) FROM auto_bids")) {
+                autoBids.next();
+                assertEquals(0, autoBids.getInt(1));
+            }
+            try (ResultSet version = statement.executeQuery("PRAGMA user_version")) {
+                version.next();
+                assertEquals(2, version.getInt(1));
+            }
+        }
+    }
+
+    @Test
+    void snapshotV2RoundTripPreservesAutoBids() throws Exception {
+        Database database = DatabaseInitializer.initialize(tempDir.resolve("v2-source.db"));
+        UserDao userDao = new UserDao();
+        ItemDao itemDao = new ItemDao();
+        AuctionDao auctionDao = new AuctionDao();
+        BidDao bidDao = new BidDao();
+        AutoBidDao autoBidDao = new AutoBidDao();
+
+        long auctionId = Transactions.write(database, connection -> {
+            UserDto seller = userDao.insert(connection, "seller_v2", "Seller", "h1",
+                    UserRole.SELLER, 10L);
+            UserDto bidder = userDao.insert(connection, "bidder_v2", "Bidder", "h2",
+                    UserRole.BIDDER, 11L);
+            ItemDto item = itemDao.insert(connection, seller.id(), ItemCategory.ELECTRONICS,
+                    "Phone", "New", 500L, "Brand");
+            long createdAuctionId = auctionDao.insert(connection, item.id(), 100L, 200L, 500L,
+                    AuctionStatus.RUNNING).id();
+            bidDao.insert(connection, createdAuctionId, bidder.id(), 600L, 110L);
+            auctionDao.updatePrice(connection, createdAuctionId, 500L, 600L, bidder.id());
+            autoBidDao.save(connection, createdAuctionId, bidder.id(), 1_000L, 50L, 120L);
+            return createdAuctionId;
+        });
+
+        Path snapshotPath = tempDir.resolve("snapshot-v2.json");
+        new SnapshotService(database).exportSnapshot(snapshotPath);
+        Database restored = SnapshotService.restoreToNewDatabase(snapshotPath,
+                tempDir.resolve("v2-restored.db"));
+        Transactions.read(restored, connection -> {
+            assertEquals(1, bidDao.list(connection, auctionId).size());
+            assertEquals(1, autoBidDao.list(connection, auctionId).size());
+            assertEquals(1_000L, autoBidDao.list(connection, auctionId).get(0).maxBidVnd());
             return null;
         });
     }
