@@ -76,6 +76,9 @@ public final class AuctionDao {
         }
     }
 
+    // chi cap nhat gia moi neu current_price_vnd
+    // trong DB van khop oldPrice va phong dang RUNNING. Neu luong khac da
+    // doi gia truoc, WHERE sai -> executeUpdate() tra ve 0 (false) de bao xung dot.
     public boolean updatePrice(Connection connection, long id, long oldPrice, long newPrice,
                                long bidderId) throws SQLException {
         try (PreparedStatement sql = connection.prepareStatement(
