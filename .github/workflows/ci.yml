@@ -12,8 +12,25 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - name: JUnit, Checkstyle, and server coverage
+      - name: JUnit, Checkstyle, and coverage reports
         run: mvn -B clean verify
+      - name: Check project line coverage
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          covered = missed = 0
+          for module in ("common", "server", "client"):
+              report = Path(module) / "target/site/jacoco/jacoco.xml"
+              counts = ElementTree.parse(report).getroot().find("counter[@type='LINE']").attrib
+              covered += int(counts["covered"])
+              missed += int(counts["missed"])
+          total = covered + missed
+          print(f"Project line coverage: {covered}/{total} ({covered / total:.1%})")
+          if covered * 100 < total * 60:
+              raise SystemExit("Project line coverage is below 60%")
+          PY
       - name: Show failing test reports
         if: failure()
         run: find . -path '*/target/surefire-reports/*.txt' -type f -print -exec cat {} \;

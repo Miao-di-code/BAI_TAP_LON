@@ -20,6 +20,12 @@
 
         <module name="EmptyBlock"/>
         <!-- Cam de khoi lenh {} trong rong (vd: catch (Exception e) {}), tranh nuot loi am tham -->
+        <module name="NeedBraces"/>
+        <module name="EqualsHashCode"/>
+        <module name="FallThrough"/>
+        <module name="ArrayTypeStyle"/>
+        <module name="EmptyStatement"/>
+        <module name="UpperEll"/>
 
     </module>
 </module>

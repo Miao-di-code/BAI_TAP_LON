@@ -1,6 +1,7 @@
 package com.btl.auction.server.dao;
 
 import com.btl.auction.common.dto.BidDto;
+import com.btl.auction.common.model.BidTransaction;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -21,8 +22,10 @@ public final class BidDao {
             sql.setLong(4, now);
             sql.executeUpdate();
             try (ResultSet keys = sql.getGeneratedKeys()) {
-                keys.next();
-                return new BidDto(keys.getLong(1), auctionId, bidderId, amount, now);
+                if (!keys.next()) {
+                    throw new SQLException("Bid insert returned no ID");
+                }
+                return toDto(new BidTransaction(keys.getLong(1), auctionId, bidderId, amount, now));
             }
         }
     }
@@ -34,12 +37,18 @@ public final class BidDao {
             try (ResultSet rows = sql.executeQuery()) {
                 List<BidDto> bids = new ArrayList<>();
                 while (rows.next()) {
-                    bids.add(new BidDto(rows.getLong("id"), rows.getLong("auction_id"),
-                            rows.getLong("bidder_user_id"), rows.getLong("amount_vnd"),
-                            rows.getLong("created_at_ms")));
+                    BidTransaction bid = new BidTransaction(rows.getLong("id"),
+                            rows.getLong("auction_id"), rows.getLong("bidder_user_id"),
+                            rows.getLong("amount_vnd"), rows.getLong("created_at_ms"));
+                    bids.add(toDto(bid));
                 }
                 return bids;
             }
         }
+    }
+
+    private static BidDto toDto(BidTransaction bid) {
+        return new BidDto(bid.getId(), bid.getAuctionId(), bid.getBidderUserId(),
+                bid.getAmountVnd(), bid.getCreatedAtEpochMs());
     }
 }

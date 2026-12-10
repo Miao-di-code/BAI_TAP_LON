@@ -4,6 +4,7 @@ import com.btl.auction.common.protocol.ErrorCode;
 import com.btl.auction.server.service.ServiceException;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 
 public final class Transactions {
     private Transactions() {
@@ -23,14 +24,20 @@ public final class Transactions {
     }
 
     public static <T> T write(Database database, Work<T> work) {
-        try (Connection connection = database.openConnection()) {
-            connection.setAutoCommit(false);
+        try (Connection connection = database.openConnection();
+             Statement transaction = connection.createStatement()) {
+            // Acquire the SQLite writer lock before reading data used by this write.
+            transaction.execute("BEGIN IMMEDIATE");
             try {
                 T result = work.run(connection);
-                connection.commit();
+                transaction.execute("COMMIT");
                 return result;
             } catch (SQLException | RuntimeException ex) {
-                connection.rollback();
+                try {
+                    transaction.execute("ROLLBACK");
+                } catch (SQLException rollbackFailure) {
+                    ex.addSuppressed(rollbackFailure);
+                }
                 throw ex;
             }
         } catch (SQLException ex) {

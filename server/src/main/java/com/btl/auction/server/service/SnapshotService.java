@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -26,7 +27,7 @@ public final class SnapshotService {
     private static final String[] TABLES_V1 = {"users", "items", "auctions", "bids"};
     private static final String[] TABLES = {"users", "items", "auctions", "bids", "auto_bids"};
     private final Database database;
-    private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
+    private final Gson gson = new GsonBuilder().serializeNulls().setPrettyPrinting().create();
 
     public SnapshotService(Database database) {
         this.database = Objects.requireNonNull(database, "database");
@@ -52,7 +53,8 @@ public final class SnapshotService {
                 throw ex;
             }
         });
-        Files.writeString(output, gson.toJson(snapshot), StandardCharsets.UTF_8);
+        Files.writeString(output, gson.toJson(snapshot), StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
     }
 
     public static Database restoreToNewDatabase(Path snapshotPath, Path destination)
@@ -150,11 +152,13 @@ public final class SnapshotService {
                 JsonObject row = element.getAsJsonObject();
                 for (int i = 0; i < columns.length; i++) {
                     JsonElement value = row.get(columns[i]);
-                    if (value == null) {
+                    if (value == null && columns[i].equals("leader_user_id")) {
+                        // Older snapshots omitted null fields when exporting unbid auctions.
+                        sql.setObject(i + 1, null);
+                    } else if (value == null) {
                         throw new ServiceException(ErrorCode.VALIDATION_ERROR,
                                 "Snapshot is missing " + columns[i]);
-                    }
-                    if (value.isJsonNull()) {
+                    } else if (value.isJsonNull()) {
                         sql.setObject(i + 1, null);
                     } else if (isNumeric(columns[i])) {
                         sql.setLong(i + 1, value.getAsLong());
