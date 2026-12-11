@@ -4,6 +4,7 @@ import com.btl.auction.common.dto.AuctionDto;
 import com.btl.auction.common.dto.AutoBidDto;
 import com.btl.auction.common.dto.BidDto;
 import com.btl.auction.common.dto.ItemDto;
+import com.btl.auction.common.model.Auction;
 import com.btl.auction.common.model.AuctionStatus;
 import com.btl.auction.common.model.UserRole;
 import com.btl.auction.common.protocol.ErrorCode;
@@ -165,8 +166,10 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
     }
 
     private void requireRunning(AuctionDto auction, long now) {
-        if (auction.status() != AuctionStatus.RUNNING
-                || now < auction.startAtEpochMs() || now >= auction.endAtEpochMs()) {
+        Auction current = new Auction(auction.id(), auction.itemId(), auction.startAtEpochMs(),
+                auction.endAtEpochMs(), auction.currentPriceVnd(), auction.leaderUserId(),
+                auction.status());
+        if (!current.acceptsBidsAt(now)) {
             throw new ServiceException(ErrorCode.AUCTION_NOT_RUNNING, "Auction is not running");
         }//Ktra trạng thái phiên đấu giá.
     }
@@ -212,7 +215,7 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
                     || (actor.user().role() == UserRole.SELLER && item.sellerId() == actorId))) {
                 throw new ServiceException(ErrorCode.FORBIDDEN, "Auction management forbidden");
             } //Ktra người thực hiện là admin hoặc ch của món hàng đó(Seller).
-            if (auction.status() != AuctionStatus.FINISHED
+            if (!auction.status().canTransitionTo(target)
                     || (target == AuctionStatus.PAID && auction.leaderUserId() == null)) {
                 throw new ServiceException(ErrorCode.CONFLICT, "Invalid auction completion");
             }//Ktra trạng thái phiên có FINISHED chưa và ktra phiên đó có người thắng không(leaderUserId())
