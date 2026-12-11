@@ -16,7 +16,7 @@ import javafx.stage.Stage;
 
 public final class AppController implements AutoCloseable {
     private final Stage stage;
-    private final String host;
+    private String host;
     private final int port;
     private SocketClient socket;
     private CompletableFuture<Void> connecting;
@@ -29,6 +29,22 @@ public final class AppController implements AutoCloseable {
         this.stage = stage;
         this.host = host;
         this.port = port;
+    }
+
+    public String host() {
+        return host;
+    }
+
+    public synchronized void selectHost(String nextHost) {
+        if (!host.equals(nextHost)) {
+            SocketClient previous = socket;
+            host = nextHost;
+            socket = null;
+            connecting = null;
+            if (previous != null) {
+                previous.close();
+            }
+        }
     }
 
     public synchronized CompletableFuture<Void> connect() {
@@ -51,7 +67,15 @@ public final class AppController implements AutoCloseable {
                 alert("Mất kết nối", "Không còn kết nối với server. Hãy đăng nhập lại.");
             }
         }));
-        connecting = next.connectAsync(host, port);
+        String selected = host;
+        connecting = next.connectAsync(selected, port).thenRun(() -> {
+            synchronized (this) {
+                if (socket != next) {
+                    throw new IllegalStateException("Server address changed");
+                }
+                java.util.prefs.Preferences.userNodeForPackage(AppController.class).put("host", selected);
+            }
+        });
         return connecting;
     }
 

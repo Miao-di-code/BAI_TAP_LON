@@ -29,6 +29,7 @@ import java.util.logging.Logger;
 public final class SocketServer implements AutoCloseable {
     private static final Logger LOGGER = Logger.getLogger(SocketServer.class.getName());
     private final int configuredPort;
+    private final InetAddress bindAddress;
     private final Clock clock;
     private final AuctionService auctions;
     private final RequestDispatcher dispatcher;
@@ -46,6 +47,12 @@ public final class SocketServer implements AutoCloseable {
 
     public SocketServer(int port, Path databasePath, Clock clock,
                         AntiSnipingPolicy antiSniping) throws IOException, SQLException {
+        this(port, databasePath, clock, antiSniping, InetAddress.getByName("127.0.0.1"));
+    }
+
+    public SocketServer(int port, Path databasePath, Clock clock, AntiSnipingPolicy antiSniping,
+                        InetAddress bindAddress) throws IOException, SQLException {
+        this.bindAddress = java.util.Objects.requireNonNull(bindAddress);
         if (port < 0 || port > 65535) {
             throw new IllegalArgumentException("Port out of range");
         }
@@ -64,7 +71,7 @@ public final class SocketServer implements AutoCloseable {
             throw new IllegalStateException("Server already started");
         }
         try {
-            listener = new ServerSocket(configuredPort, 64, InetAddress.getByName("127.0.0.1"));
+            listener = new ServerSocket(configuredPort, 64, bindAddress);
             scheduler = new AuctionScheduler(auctions, clock);
             Thread acceptThread = new Thread(this::acceptLoop, "auction-accept");
             acceptThread.setDaemon(true);

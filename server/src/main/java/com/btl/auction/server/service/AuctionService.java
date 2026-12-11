@@ -169,7 +169,7 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
         Auction current = new Auction(auction.id(), auction.itemId(), auction.startAtEpochMs(),
                 auction.endAtEpochMs(), auction.currentPriceVnd(), auction.leaderUserId(),
                 auction.status());
-        if (!current.acceptsBidsAt(now)) {//Ktra trạng thái phiên đấu giá và now có nằm trong start và end không
+        if (!current.acceptsBidsAt(now)) {
             throw new ServiceException(ErrorCode.AUCTION_NOT_RUNNING, "Auction is not running");
         }
     }
@@ -216,7 +216,7 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
             if (actor == null || !(actor.user().role() == UserRole.ADMIN
                     || (actor.user().role() == UserRole.SELLER && item.sellerId() == actorId))) {
                 throw new ServiceException(ErrorCode.FORBIDDEN, "Auction management forbidden");
-            } //Ktra người thực hiện là admin hoặc chủ của món hàng đó(Seller).
+            } //Ktra người thực hiện là admin hoặc ch của món hàng đó(Seller).
             if (!auction.status().canTransitionTo(target)
                     || (target == AuctionStatus.PAID && auction.leaderUserId() == null)) {
                 throw new ServiceException(ErrorCode.CONFLICT, "Invalid auction completion");
