@@ -11,6 +11,7 @@ import com.btl.auction.common.protocol.EventMessage;
 import com.btl.auction.common.protocol.EventType;
 import com.btl.auction.common.protocol.JsonCodec;
 import com.btl.auction.common.protocol.LineFraming;
+import com.btl.auction.common.protocol.RequestMessage;
 import com.btl.auction.common.protocol.RequestType;
 import com.btl.auction.common.protocol.ResponseMessage;
 import com.google.gson.Gson;
@@ -30,6 +31,44 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class SocketClientTest {
+    @Test
+    void refusesDuplicatePendingIdsAndKeepsTheOriginalRequest() throws Exception {
+        try (ServerSocket listener = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
+             SocketClient client = new SocketClient()) {
+            CountDownLatch received = new CountDownLatch(1);
+            CountDownLatch answer = new CountDownLatch(1);
+            CompletableFuture<?> server = CompletableFuture.runAsync(() -> {
+                try (Socket socket = listener.accept();
+                     BufferedInputStream input = new BufferedInputStream(socket.getInputStream());
+                     BufferedWriter output = new BufferedWriter(new OutputStreamWriter(
+                             socket.getOutputStream(), StandardCharsets.UTF_8))) {
+                    RequestMessage sent = JsonCodec.parseRequest(LineFraming.readLine(input));
+                    received.countDown();
+                    assertTrue(answer.await(5, TimeUnit.SECONDS));
+                    write(output, ResponseMessage.ok(sent.requestId(), new JsonObject()));
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            RequestMessage ping = new RequestMessage("ping-original", RequestType.PING,
+                    null, new JsonObject());
+            assertThrows(ExecutionException.class, () -> client.send(ping).get());
+            client.connect("127.0.0.1", listener.getLocalPort());
+            CompletableFuture<ResponseMessage> original = client.send(ping);
+            assertTrue(received.await(5, TimeUnit.SECONDS));
+            try {
+                var failure = assertThrows(ExecutionException.class,
+                        () -> client.send(ping).get(5, TimeUnit.SECONDS));
+                assertTrue(failure.getCause() instanceof IllegalArgumentException);
+                assertFalse(original.isDone());
+            } finally {
+                answer.countDown();
+            }
+            assertTrue(original.get(5, TimeUnit.SECONDS).success());
+            server.get(5, TimeUnit.SECONDS);
+        }
+    }
+
     @Test
     void pendingRequestFailsWhenConnectionDrops() throws Exception {
         try (ServerSocket listener = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
