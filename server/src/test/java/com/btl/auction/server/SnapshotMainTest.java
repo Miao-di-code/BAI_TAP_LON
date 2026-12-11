@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.btl.auction.common.model.UserRole;
-import com.btl.auction.server.dao.AuctionDao;
 import com.btl.auction.server.db.Database;
+import com.btl.auction.server.dao.AuctionDao;
 import com.btl.auction.server.db.Transactions;
 import com.btl.auction.server.service.AuthService;
 import com.btl.auction.server.service.DemoSeeder;

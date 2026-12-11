@@ -19,13 +19,13 @@
         <!-- Cam import kieu dau sao (vd: import java.util.*;), bat buoc import cu the tung class -->
 
         <module name="EmptyBlock"/>
-        <!-- Cam de khoi lenh {} trong rong (vd: catch (Exception e) {}), tranh nuot loi am tham -->
         <module name="NeedBraces"/>
         <module name="EqualsHashCode"/>
         <module name="FallThrough"/>
         <module name="ArrayTypeStyle"/>
         <module name="EmptyStatement"/>
         <module name="UpperEll"/>
+        <!-- Cam de khoi lenh {} trong rong (vd: catch (Exception e) {}), tranh nuot loi am tham -->
 
     </module>
 </module>
