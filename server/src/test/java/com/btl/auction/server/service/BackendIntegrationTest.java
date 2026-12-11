@@ -388,4 +388,36 @@ class BackendIntegrationTest {
             executor.shutdownNow();
         }
     }
+
+    @Test
+    void simultaneousBidsOnSeparateAuctionsBothCommit() throws Exception {
+        long seller = user("seller_parallel", UserRole.SELLER);
+        long first = user("bidder_parallel_a", UserRole.BIDDER);
+        long second = user("bidder_parallel_b", UserRole.BIDDER);
+        long now = clock.millis();
+        long firstAuction = newAuction(seller, now, now + 1_000).id();
+        long secondAuction = newAuction(seller, now, now + 1_000).id();
+        try (ExecutorServiceHolder pool = new ExecutorServiceHolder(2)) {
+            for (int round = 0; round < 20; round++) {
+                var start = new java.util.concurrent.CyclicBarrier(2);
+                long amount = 101 + round;
+                Future<?> a = pool.executor.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    return auctions.placeBid(first, firstAuction, amount);
+                });
+                Future<?> b = pool.executor.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    return auctions.placeBid(second, secondAuction, amount);
+                });
+                a.get(15, TimeUnit.SECONDS);
+                b.get(15, TimeUnit.SECONDS);
+            }
+        }
+        assertEquals(20, auctions.getBids(firstAuction).size());
+        assertEquals(20, auctions.getBids(secondAuction).size());
+        assertEquals(120, auctions.getAuction(firstAuction).currentPriceVnd());
+        assertEquals(120, auctions.getAuction(secondAuction).currentPriceVnd());
+        assertEquals(first, auctions.getAuction(firstAuction).leaderUserId());
+        assertEquals(second, auctions.getAuction(secondAuction).leaderUserId());
+    }
 }

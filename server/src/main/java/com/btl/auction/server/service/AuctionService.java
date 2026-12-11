@@ -4,6 +4,7 @@ import com.btl.auction.common.dto.AuctionDto;
 import com.btl.auction.common.dto.AutoBidDto;
 import com.btl.auction.common.dto.BidDto;
 import com.btl.auction.common.dto.ItemDto;
+import com.btl.auction.common.model.Auction;
 import com.btl.auction.common.model.AuctionStatus;
 import com.btl.auction.common.model.UserRole;
 import com.btl.auction.common.protocol.ErrorCode;
@@ -28,17 +29,17 @@ import com.btl.auction.server.dao.ItemDao;
 import com.btl.auction.server.dao.UserDao;
 
 public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
-    public record BidResult(BidDto bid, AuctionDto auction) { //Gói kết quả trả về cho network sau khi đặt giá thành công
+    public record BidResult(BidDto bid, AuctionDto auction) { //Cái hộp chứa thông tin.Được network đóng gói JSON mà mang về qua mạng
     }
 
     private record BidCommit(BidDto bid, AuctionDto auction, List<EventMessage> events) { //Gói dữ liệu dùng nội bộ(placeBid)
     }
 
-    public record AutoBidResult(AutoBidDto autoBid, AuctionDto auction) {
+    public record AutoBidResult(AutoBidDto autoBid, AuctionDto auction) { //Giống BidResult
     }
 
     private record AutoBidCommit(AutoBidDto autoBid, AuctionDto auction,
-                                 List<EventMessage> events) {
+                                 List<EventMessage> events) {//Gói dữ liệu dùng nội bộ(setAutoBid), mang dữ liệu từ Transactions.write->publisher.enqueue.
     }
 
     private final Database database;        //Tính đóng gói
@@ -53,17 +54,16 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
     private final AntiSnipingPolicy antiSniping;
     private final AutoBidDao autoBids = new AutoBidDao();
 
-    public AuctionService(Database database, Clock clock, AuctionEventPublisher publisher) {
+    public AuctionService(Database database, Clock clock, AuctionEventPublisher publisher) {//Tính đa hình: Nạp chồng phương thức.
         this(database, clock, publisher, AntiSnipingPolicy.disabled());
-    }
+    }//Gọi sang constructor 4 tham số với Anti tắt
 
-    public AuctionService(Database database, Clock clock, AuctionEventPublisher publisher,
-                          AntiSnipingPolicy antiSniping) {
+    public AuctionService(Database database, Clock clock, AuctionEventPublisher publisher, AntiSnipingPolicy antiSniping) {
         this.database = Objects.requireNonNull(database, "database");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.publisher = Objects.requireNonNull(publisher, "publisher");
         this.antiSniping = Objects.requireNonNull(antiSniping, "antiSniping");
-    }
+    }//Dành cho khi muốn chủ động bật Anti với 1 mức ngưỡng giây và mức gia hạn củ thể.
 
     //Tạo phiên đấu giá mới.
     public AuctionDto createAuction(long sellerId, long itemId, long start, long end) {
@@ -101,7 +101,8 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
     //Các hàm truy vấn dữ liệu
     public AuctionDto getAuction(long id) {
         refreshOne(id, clock.millis()); //Cập nhật trước
-        return Transactions.read(database, connection -> requireAuction(connection, id));//mở kết nối chỉ đọc v gọi requireAuction để lấy AuctionDto ra.
+        return Transactions.read(database, connection -> requireAuction(connection, id));
+        //mở kết nối chỉ đọc và gọi requireAuction để lấy AuctionDto ra.
     }
 
     public List<AuctionDto> listAuctions(AuctionStatus status) {
@@ -119,7 +120,7 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
 
     //Đặt giá đa luồng.
     public BidResult placeBid(long bidderId, long auctionId, long amountVnd) {
-        refreshOne(auctionId, clock.millis());
+        refreshOne(auctionId, clock.millis());//Cập nhật trạng thái(tránh độ trễ, đảm bảo an toàn khi thao tác)
         BidResult result = locked(auctionId, () -> { //truyền một Callable vào hàm khóa -> chỉ khi lấy được ReentrantLock của auctionID đó thì code trong mới được chạy.
             BidCommit committed = Transactions.write(database, connection -> {
                 requireBidder(connection, bidderId); //Kiểm tra người đặt cso phải Bidder
@@ -132,26 +133,26 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
                 List<EventMessage> emitted = new ArrayList<>(); //Tạo danh sách sự kiện tạm.
                 BidDto bid = recordBid(connection, auction, bidderId, amountVnd, now, emitted); //Ghi db bằng hàm phụ recordBid.
                 AuctionDto updated = requireAuction(connection, auctionId); //Đọc lại phiên cập nhật.
-                updated = resolveAutoBid(connection, updated, now, emitted);
-                updated = extendIfNeeded(connection, updated, now, emitted);
-                return new BidCommit(bid, updated, emitted); //Gói cả 3 thứ trên lại.
+                updated = resolveAutoBid(connection, updated, now, emitted);//Kiểm tra có đối nào bật Auto ko
+                updated = extendIfNeeded(connection, updated, now, emitted);//Kiểm tra xem có ai bắn tỉa không
+                return new BidCommit(bid, updated, emitted); //Gói cả 3 thứ trên lại để đem ra khỏi Transaction.write do nó chỉ cho mang 1 đối tượng
             });
             committed.events().forEach(publisher::enqueue);//cách viết tắt của Lambda(event -> publisher.enqueue(event)).
             //Ý nghĩa:duyệt qua từng sự kiện trong committed.events() và nhét từng cái vào hàng đợi của publisher.
-            return new BidResult(committed.bid(), committed.auction());
+            return new BidResult(committed.bid(), committed.auction());//Gói 2 thứ network cần trả lại cho network
         });
         publisher.drain(auctionId);//Sau khi ra khỏi locked(), mới gọi drain để xả hàng đợi phát tin.
         return result;
     }
 
-    private BidDto recordBid(Connection connection, AuctionDto auction, long bidderId,
-                             long amount, long now, List<EventMessage> emitted) throws SQLException {
+    //Hàm phụ ghi nhận số lượt đặt giá hợp lệ
+    private BidDto recordBid(Connection connection, AuctionDto auction, long bidderId,long amount, long now, List<EventMessage> emitted) throws SQLException {
         BidDto bid = bids.insert(connection, auction.id(), bidderId, amount, now); //thêm bản ghi mới nhất vào bids.
         if (!auctions.updatePrice(connection, auction.id(), auction.currentPriceVnd(),
                 amount, bidderId)) {
             throw new ServiceException(ErrorCode.CONFLICT, "Auction price changed");
         } //Gọi auction.updatePrice() để cập nhật giá mới kèm đk giá cũ phải khớp.Nếu trong lúc đó giá cũ đã bị thay đổi thì ném lỗi CONFLICT để Rollback toàn bộ.
-        emitted.add(event(EventType.BID_UPDATED, requireAuction(connection, auction.id()), bid));//Tạo bản tin EventType.BID_UPDATE nhet vào danh sách emitted.
+        emitted.add(event(EventType.BID_UPDATED, requireAuction(connection, auction.id()), bid));//Tạo bản tin EventType.BID_UPDATE nhét vào danh sách emitted.
         return bid;
     }
 
@@ -165,10 +166,12 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
     }
 
     private void requireRunning(AuctionDto auction, long now) {
-        if (auction.status() != AuctionStatus.RUNNING
-                || now < auction.startAtEpochMs() || now >= auction.endAtEpochMs()) {
+        Auction current = new Auction(auction.id(), auction.itemId(), auction.startAtEpochMs(),
+                auction.endAtEpochMs(), auction.currentPriceVnd(), auction.leaderUserId(),
+                auction.status());
+        if (!current.acceptsBidsAt(now)) {//Ktra trạng thái phiên đấu giá và now có nằm trong start và end không
             throw new ServiceException(ErrorCode.AUCTION_NOT_RUNNING, "Auction is not running");
-        }//Ktra trạng thái phiên đấu giá.
+        }
     }
 
     private AuctionDto requireAuction(Connection connection, long id) throws SQLException {
@@ -182,7 +185,8 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
 
     //Các hàm quản lý vòng đời của phiên
     public int closeExpired(long now) {
-        List<AuctionDto> list = Transactions.read(database, connection -> auctions.list(connection, null)); //Đọc toàn bộ danh sách các phiên đấu giá từ db
+        List<AuctionDto> list = Transactions.read(database, connection -> auctions.list(connection, null));
+        //Đọc toàn bộ danh sách các phiên đấu giá từ db
         int changes = 0;
         for (AuctionDto auction : list) {
             if ((auction.status() == AuctionStatus.OPEN && now >= auction.startAtEpochMs())
@@ -190,20 +194,21 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
                 changes += refreshOne(auction.id(), now);
             }
         }
-        return changes; //Vòng lặp for qua danh sách thấy phiên nào chưa thay trạng thái dù đã đến lúc thì gọi refreshOne để chuyển trạng thái và cộng dồn số phiên vào biến changes.
+        return changes;
+        //Vòng lặp for qua danh sách thấy phiên nào chưa thay trạng thái dù đã đến lúc thì gọi refreshOne để chuyển trạng thái và cộng dồn số phiên vào biến changes.
     }
 
-    public AuctionDto markPaid(long actorId, long auctionId) {
-        refreshOne(auctionId, clock.millis()); //đồng bộ trước
+    public AuctionDto markPaid(long actorId, long auctionId) {//Xác nhận thanh toán
+        refreshOne(auctionId, clock.millis());
         return finalizeAuction(actorId, auctionId, AuctionStatus.PAID);
     }
-    //2 hàm này đều dùng để khi người bán hoặc admin xác nhận thanh toán hoặc hủy thì gọi finalizeAuction với trạng thái đích đến tương ứng(PAID hoặc CANCELED)
-    public AuctionDto cancel(long actorId, long auctionId) {
+
+    public AuctionDto cancel(long actorId, long auctionId) {//Hủy
         refreshOne(auctionId, clock.millis());
         return finalizeAuction(actorId, auctionId, AuctionStatus.CANCELED);
     }
 
-    private AuctionDto finalizeAuction(long actorId, long auctionId, AuctionStatus target) {
+    private AuctionDto finalizeAuction(long actorId, long auctionId, AuctionStatus target) { //Chốt kết quả sau khi phiên kết thúc(ktra quyền,tính hợp lệ)
         return locked(auctionId, () -> Transactions.write(database, connection -> {
             AuctionDto auction = requireAuction(connection, auctionId);
             ItemDto item = items.find(connection, auction.itemId());
@@ -211,8 +216,8 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
             if (actor == null || !(actor.user().role() == UserRole.ADMIN
                     || (actor.user().role() == UserRole.SELLER && item.sellerId() == actorId))) {
                 throw new ServiceException(ErrorCode.FORBIDDEN, "Auction management forbidden");
-            } //Ktra người thực hiện là admin hoặc ch của món hàng đó(Seller).
-            if (auction.status() != AuctionStatus.FINISHED
+            } //Ktra người thực hiện là admin hoặc chủ của món hàng đó(Seller).
+            if (!auction.status().canTransitionTo(target)
                     || (target == AuctionStatus.PAID && auction.leaderUserId() == null)) {
                 throw new ServiceException(ErrorCode.CONFLICT, "Invalid auction completion");
             }//Ktra trạng thái phiên có FINISHED chưa và ktra phiên đó có người thắng không(leaderUserId())
@@ -223,8 +228,8 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
         }));
     }
 
-    private int refreshOne(long id, long now) {
-        List<AuctionDto> changed = locked(id, () -> { //Hàm này ktra riêng 1 phiên đấu giá(có khóa locked)
+    private int refreshOne(long id, long now) {//Tự động đổi trạng thái theo tg
+        List<AuctionDto> changed = locked(id, () -> {
             List<AuctionDto> committed = Transactions.write(database, connection -> {
                 AuctionDto auction = requireAuction(connection, id);
                 java.util.ArrayList<AuctionDto> result = new java.util.ArrayList<>();
@@ -233,7 +238,7 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
                         auction = requireAuction(connection, id);
                         result.add(auction);
                     }
-                }//Nếu đang OPEN và now >= startAtEpochMs() -> đổi trong db từ OPEN thành RUNNING lấy bản ghi mới nhâ nhét vào danh sách result.
+                }//Nếu đang OPEN và now >= startAtEpochMs() -> đổi trong db từ OPEN thành RUNNING lấy bản ghi mới nhât nhét vào danh sách result.
                 if (auction.status() == AuctionStatus.RUNNING && now >= auction.endAtEpochMs()) {
                     if (auctions.changeStatus(connection, id, AuctionStatus.RUNNING,
                             AuctionStatus.FINISHED)) {
@@ -249,12 +254,14 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
             return committed;
         });
         publisher.drain(id);
-        return changed.size(); //Duyệt danh sách các trạng thái cừa đổi, xếp hàng sự kiện(RUNNING vào AUCTION_STARTED, ngc lại vào A_F).CUối cùng ra ngoài khóa gọi publisher.drain(id) và trả về số lần đổi trạng thái changed.size().
+        return changed.size();
+        //Duyệt danh sách các trạng thái sửa đổi, xếp hàng sự kiện(RUNNING vào AUCTION_STARTED, ngc lại vào A_F).
+        // CUối cùng ra ngoài khóa gọi publisher.drain(id) và trả về số lần đổi trạng thái changed.size().
     }
 
 
     //Các hàm tiện ích nhỏ
-    //1.Hàm bọc khóa locked
+     //1.Hàm bọc khóa locked
     private <T> T locked(long auctionId, Callable<T> action) {
         try {
             return manager.withAuctionLock(auctionId, action);
@@ -265,14 +272,14 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
         }
     }
 
-    //2.Hàm tắt để phát sự kiện.(cần phát ngay lập tức 1 sự kiện đang ở ngoài khối hóa)
+     //2.Hàm tắt để phát sự kiện.(cần phát ngay lập tức 1 sự kiện đang ở ngoài khối hóa)
     private void publish(EventType type, AuctionDto auction, BidDto bid) {
         publisher.enqueue(event(type, auction, bid)); //đóng gói hết bản tin, xếp vào hàng đợi
         publisher.drain(auction.id());//cho xả(drain)
     }
 
 
-    //3.Hàm đóng gói bản tin JSON(chế tạo 1 phong bì để gửi qua cho Client)
+     //3.Hàm đóng gói bản tin JSON(chế tạo 1 phong bì để gửi qua cho Client)
     private EventMessage event(EventType type, AuctionDto auction, BidDto bid) {
         JsonObject payload = new JsonObject(); //tạo ra 1 đối tượng JSON rỗng
         payload.add("auction", gson.toJsonTree(auction)); //biến đối tượng Java AuctionDto thành 1 nhánh của JSON rồi gắn vào khóa "auction".
@@ -282,38 +289,40 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
         return new EventMessage(type, auction.id(), payload);//Tạo ra payload rồi đóng gói vào EventMessage.
     }
 
-    private AuctionDto extendIfNeeded(Connection connection, AuctionDto auction, long now,
-                                      List<EventMessage> emitted) throws SQLException {
+    //Hàm chống bắn tỉa(đặt giá vài giây cuối để thắng)
+    private AuctionDto extendIfNeeded(Connection connection, AuctionDto auction, long now, List<EventMessage> emitted) throws SQLException {
         long newEnd = antiSniping.endAfterAcceptedBid(now, auction.endAtEpochMs());
+        //đưa thông tin sang cho anti->nếu policy đang tắt(disable) hoặc còn nhiều tg thì thời gian kết thúc không đổi
         if (newEnd == auction.endAtEpochMs()) {
-            return auction;
+            return auction;//Nếu end không đổi thì đến giờ thoát luôn không cần gia hạn
         }
         if (!auctions.extendEnd(connection, auction.id(), auction.endAtEpochMs(), newEnd)) {
             throw new ServiceException(ErrorCode.CONFLICT, "Auction end time changed");
-        }
+        }//Nếu end đổi cập nhật xuống SQLite kèm đk giờ cũ phải khớp ko thì ném CONFLICT
         AuctionDto extended = requireAuction(connection, auction.id());
-        emitted.add(event(EventType.AUCTION_EXTENDED, extended, null));
+        emitted.add(event(EventType.AUCTION_EXTENDED, extended, null));//Phát sự kiện: Thêm bản tin vào ds emitted(bid là null do chỉ đổi giờ thôi)
         return extended;
     }
 
-    public AutoBidResult setAutoBid(long bidderId, long auctionId, long maxBidVnd,
-                                    long incrementVnd) {
+
+    //Bộ các hàm quản lý AutoBid
+      //1.Hàm cài đặt trần và mức giá mỗi lần sửa
+    public AutoBidResult setAutoBid(long bidderId, long auctionId, long maxBidVnd, long incrementVnd) {
         refreshOne(auctionId, clock.millis());
         AutoBidResult result = locked(auctionId, () -> {
             AutoBidCommit committed = Transactions.write(database, connection -> {
-                requireBidder(connection, bidderId);
-                AuctionDto auction = requireAuction(connection, auctionId);
+                requireBidder(connection, bidderId); //Ktra bid
+                AuctionDto auction = requireAuction(connection, auctionId); //ktra phiên theo id
                 long now = clock.millis();
-                requireRunning(auction, now);
-                if (maxBidVnd <= auction.currentPriceVnd() || incrementVnd <= 0) {
+                requireRunning(auction, now);//Ktra running
+                if (maxBidVnd <= auction.currentPriceVnd() || incrementVnd <= 0) { //Ktra giá AutoBid cao nhất phải cao hơn giá hiện tại
                     throw new ServiceException(ErrorCode.VALIDATION_ERROR,
                             "Max bid must exceed current price and increment must be positive");
                 }
-                AutoBidDto config = autoBids.save(connection, auctionId, bidderId,
-                        maxBidVnd, incrementVnd, now);
+                AutoBidDto config = autoBids.save(connection, auctionId, bidderId, maxBidVnd, incrementVnd, now);//Lưu cài đặt vào bảng autoBids
                 List<EventMessage> emitted = new ArrayList<>();
-                AuctionDto updated = resolveAutoBid(connection, auction, now, emitted);
-                if (!emitted.isEmpty()) {
+                AuctionDto updated = resolveAutoBid(connection, auction, now, emitted); //Ngay sau khi cài nếu thấy mình chưa đứng đầu thì đặt giá luôn.
+                if (!emitted.isEmpty()) {//Chỉ chống tỉa khi emitted không rỗng(Có người đặt giá->tránh th người đứng đầu nâng maxBid kéo dài tg)
                     updated = extendIfNeeded(connection, updated, now, emitted);
                 }
                 return new AutoBidCommit(config, updated, emitted);
@@ -321,35 +330,37 @@ public final class AuctionService {//Bộ não nghiệp vụ đấu giá.
             committed.events().forEach(publisher::enqueue);
             return new AutoBidResult(committed.autoBid(), committed.auction());
         });
-        publisher.drain(auctionId);
+        publisher.drain(auctionId); //Phát sự kiện
         return result;
     }
 
+      //2.Hàm getter
     public AutoBidDto getAutoBid(long bidderId, long auctionId) {
-        return Transactions.read(database, connection -> {
+        return Transactions.read(database, connection -> { //Chỉ đọc nên không cần locks
             requireBidder(connection, bidderId);
             requireAuction(connection, auctionId);
-            return autoBids.find(connection, auctionId, bidderId);
+            return autoBids.find(connection, auctionId, bidderId); //gói tt trả về theo dạng AutoBidDto
         });
     }
 
+      //3.Xóa cài đặt autoBid
     public void removeAutoBid(long bidderId, long auctionId) {
         locked(auctionId, () -> Transactions.write(database, connection -> {
             requireBidder(connection, bidderId);
             requireAuction(connection, auctionId);
-            autoBids.delete(connection, auctionId, bidderId);
-            return null;
+            autoBids.delete(connection, auctionId, bidderId); //Xóa khỏi bảng autoBids
+            return null;//Hàm cài đặt là void nhưng locked nhận đầu vào là Callable<T>(Yêu cầu lambda có gtri return) -> vậy nên return null tránh lỗi biên dịch
         }));
     }
 
-    private AuctionDto resolveAutoBid(Connection connection, AuctionDto auction, long now,
-                                      List<EventMessage> emitted) throws SQLException {
-        AutoBidCalculator.Decision decision = AutoBidCalculator.next(
-                autoBids.list(connection, auction.id()), auction.currentPriceVnd(),
-                auction.leaderUserId());
+      //4.Kết nối tới bộ tính toán(AutoBidCalculator)
+    private AuctionDto resolveAutoBid(Connection connection, AuctionDto auction, long now, List<EventMessage> emitted) throws SQLException {
+        AutoBidCalculator.Decision decision = AutoBidCalculator.next( //Hàm tính toán bên AutoBidCalculator
+                autoBids.list(connection, auction.id()), auction.currentPriceVnd(), auction.leaderUserId());
+                //Lấy hết danh sách autoBids, giá sàn và Id người đứng đầu sang
+                //Sau khi "next" tính toán xong trả về decision hoặc null(nếu ko có ng cái auto hoặc người đó là ng đứng đầu)
         if (decision != null) {
-            recordBid(connection, auction, decision.bidder().bidderUserId(),
-                    decision.amountVnd(), now, emitted);
+            recordBid(connection, auction, decision.bidder().bidderUserId(), decision.amountVnd(), now, emitted);//Ghi vào db
             return requireAuction(connection, auction.id());
         }
         return auction;

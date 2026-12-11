@@ -4,7 +4,6 @@ import com.btl.auction.common.dto.AutoBidDto;
 import java.util.Comparator;
 import java.util.List;
 
-/** One bounded price calculation replaces a potentially unbounded bid exchange. */
 public final class AutoBidCalculator {
     public record Decision(AutoBidDto bidder, long amountVnd) {
     }
