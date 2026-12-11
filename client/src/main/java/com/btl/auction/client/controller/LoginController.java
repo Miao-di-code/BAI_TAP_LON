@@ -13,6 +13,7 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 
 public final class LoginController implements Screen {
+    @FXML private TextField serverHost;
     @FXML private TextField username;
     @FXML private PasswordField password;
     @FXML private Button loginButton;
@@ -22,12 +23,26 @@ public final class LoginController implements Screen {
     @Override
     public void setApp(AppController app) {
         this.app = app;
+        serverHost.setText(app.host());
+    }
+
+    private boolean selectServer() {
+        String host = serverHost.getText().trim();
+        if (host.isEmpty()) {
+            feedback.setText("Nhập địa chỉ máy chủ.");
+            return false;
+        }
+        app.selectHost(host);
+        return true;
     }
 
     @FXML
     private void login() {
         if (username.getText().isBlank() || password.getText().isBlank()) {
             feedback.setText("Nhập tên đăng nhập và mật khẩu.");
+            return;
+        }
+        if (loginButton.isDisable() || !selectServer()) {
             return;
         }
         JsonObject payload = new JsonObject();
@@ -43,6 +58,8 @@ public final class LoginController implements Screen {
 
     @FXML
     private void register() {
-        app.show("register");
+        if (!loginButton.isDisable() && selectServer()) {
+            app.show("register");
+        }
     }
 }

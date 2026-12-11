@@ -9,7 +9,8 @@ public final class ClientMain extends Application {
 
     @Override
     public void start(Stage stage) {
-        String host = getParameters().getNamed().getOrDefault("host", "127.0.0.1");
+        String host = getParameters().getNamed().getOrDefault("host",
+                java.util.prefs.Preferences.userNodeForPackage(AppController.class).get("host", "127.0.0.1"));
         int port = Integer.parseInt(getParameters().getNamed().getOrDefault("port", "5555"));
         app = new AppController(stage, host, port);
         app.show("login");

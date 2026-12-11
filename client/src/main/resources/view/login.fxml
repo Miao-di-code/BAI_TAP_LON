@@ -6,6 +6,8 @@
         <VBox alignment="CENTER" spacing="14" maxWidth="380" styleClass="card">
             <Label text="Online Auction" styleClass="title"/>
             <Label text="Đăng nhập để tham gia phiên đấu giá" styleClass="subtitle"/>
+            <Label text="Địa chỉ máy chủ"/>
+            <TextField fx:id="serverHost" promptText="Nhập IP máy phát hotspot"/>
             <TextField fx:id="username" promptText="Tên đăng nhập" onAction="#login"/>
             <PasswordField fx:id="password" promptText="Mật khẩu" onAction="#login"/>
             <Label fx:id="feedback" wrapText="true" styleClass="feedback"/>
