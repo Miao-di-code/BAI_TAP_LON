@@ -87,7 +87,7 @@ class AdvancedFeaturesIntegrationTest {
         @Override public Instant instant() { return Instant.ofEpochMilli(now.get()); }
     }
 
-    @Test
+    @Test// Kiểm tra phân quyền, mức trần, độ ưu tiên và tính nhất quán của lịch sử giá khi kết hợp Auto-bid với trả giá tay.
     void autoBidCapsPriorityAuthorizationAndHistoryRemainConsistent() {
         AuctionService service = service(AntiSnipingPolicy.disabled());
         long seller = user("seller_adv", UserRole.SELLER);

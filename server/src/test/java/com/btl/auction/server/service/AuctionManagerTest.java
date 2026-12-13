@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class AuctionManagerTest {
-    @Test
+    @Test// Kiểm tra AuctionManager đúng chuẩn Singleton và withAuctionLock tuần tự hóa 2 luồng trên cùng một phiên (luồng sau phải chờ luồng trước nhả khóa).
     void singletonSerializesTasksForSameAuction() throws Exception {
         AuctionManager manager = AuctionManager.getInstance();
         assertSame(manager, AuctionManager.getInstance());
