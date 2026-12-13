@@ -10,8 +10,7 @@ public final class Auction extends Entity {
     private final Long leaderUserId;
     private final AuctionStatus status;
 
-    public Auction(long id, long itemId, long startAtEpochMs, long endAtEpochMs,
-                   long currentPriceVnd, Long leaderUserId, AuctionStatus status) {
+    public Auction(long id, long itemId, long startAtEpochMs, long endAtEpochMs, long currentPriceVnd, Long leaderUserId, AuctionStatus status) {
         super(id);
         if (itemId <= 0 || startAtEpochMs < 0 || endAtEpochMs <= startAtEpochMs
                 || currentPriceVnd < 0 || (leaderUserId != null && leaderUserId <= 0)) {

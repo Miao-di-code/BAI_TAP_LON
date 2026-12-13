@@ -62,7 +62,7 @@ class BackendIntegrationTest {
         auctions = new AuctionService(database, clock, events);
     }
 
-    @Test
+    @Test// Kiểm tra luồng đăng ký, đăng nhập, phân quyền, đăng xuất, hết hạn phiên (8 giờ), chặn tự đăng ký Admin và băm mật khẩu PBKDF2 trong DB.
     void registrationLoginSessionAndAdminRules() {
         var bidder = auth.register("bidder_1", "Bidder", "strong passphrase", UserRole.BIDDER);
         assertEquals(UserRole.BIDDER, bidder.role());
@@ -92,7 +92,7 @@ class BackendIntegrationTest {
         assertFalse(stored.contains("strong passphrase"));
     }
 
-    @Test
+    @Test// Kiểm tra quyền sở hữu sản phẩm (chặn người khác sửa/xóa, cho phép Admin), bảo vệ không cho sửa/xóa sản phẩm đã tạo phiên đấu giá, và xóa sản phẩm chưa đấu giá
     void productOwnershipAndAuctionProtection() {
         long seller = user("seller_a", UserRole.SELLER);
         long other = user("seller_b", UserRole.SELLER);
@@ -115,7 +115,7 @@ class BackendIntegrationTest {
         assertEquals(ErrorCode.NOT_FOUND, code(() -> products.getItem(spare.id())));
     }
 
-    @Test
+    @Test// Kiểm tra trọn vòng đời phiên đấu giá (chưa chạy -> RUNNING -> FINISHED -> PAID), validate giá đặt, xác định người thắng và đúng thứ tự 4 sự kiện phát ra.
     void biddingTransitionsWinnerAndFinalization() {
         long seller = user("seller_c", UserRole.SELLER);
         long bidder = user("bidder_c", UserRole.BIDDER);
@@ -148,7 +148,7 @@ class BackendIntegrationTest {
                 EventType.BID_UPDATED, EventType.AUCTION_FINISHED), seen);
     }
 
-    @Test
+    @Test// Kiểm tra phiên hết giờ không có ai đặt giá sẽ không có người thắng, không thể đánh dấu đã thanh toán và cho phép người bán hủy (CANCELED).
     void noBidMeansNoWinnerAndCancellation() {
         long seller = user("seller_d", UserRole.SELLER);
         AuctionDto auction = newAuction(seller, 1_000_100, 1_000_200);
@@ -159,7 +159,7 @@ class BackendIntegrationTest {
         assertEquals(AuctionStatus.CANCELED, auctions.cancel(seller, auction.id()).status());
     }
 
-    @Test
+    @Test// Kiểm tra 2 luồng đặt giá đồng thời trên cùng một phiên vẫn chốt đúng một người dẫn đầu giá cao nhất và không làm mất lịch sử giá.
     void concurrentBidsHaveOneConsistentLeaderAndNoLostHistory() throws Exception {
         long seller = user("seller_e", UserRole.SELLER);
         long first = user("bidder_e", UserRole.BIDDER);
@@ -182,7 +182,7 @@ class BackendIntegrationTest {
         assertEquals(second, auctions.getAuction(auction.id()).leaderUserId());
     }
 
-    @Test
+    @Test// Kiểm tra nhiều lượt đặt giá song song trên 2 phiên đấu giá khác nhau đều commit thành công độc lập mà không chặn hay làm mất dữ liệu của nhau.
     void simultaneousBidsOnSeparateAuctionsBothCommit() throws Exception {
         long seller = user("seller_parallel", UserRole.SELLER);
         long first = user("bidder_parallel_a", UserRole.BIDDER);
@@ -214,7 +214,7 @@ class BackendIntegrationTest {
         assertEquals(second, auctions.getAuction(secondAuction).leaderUserId());
     }
 
-    @Test
+    @Test// Kiểm tra 24 lượt đặt giá đồng thời từ 8 luồng trên cùng một phiên: số lượt thành công khớp đúng số bản ghi lịch sử và giá cuối cùng đạt mức cao nhất.
     void manyThreadsDoNotLoseAcceptedBids() throws Exception {
         long seller = user("seller_f", UserRole.SELLER);
         long bidder = user("bidder_g", UserRole.BIDDER);
@@ -247,7 +247,7 @@ class BackendIntegrationTest {
         assertEquals(accepted.get(), auctions.getBids(auction.id()).size());
     }
 
-    @Test
+    @Test// Kiểm tra tính nguyên tử của Transaction: khi DB gặp lỗi giữa chừng (trigger buộc lỗi), toàn bộ lượt đặt giá được rollback và không phát sự kiện ảo.
     void databaseFailureRollsBackBidAndDoesNotPublish() throws SQLException {
         long seller = user("seller_g", UserRole.SELLER);
         long bidder = user("bidder_h", UserRole.BIDDER);
@@ -265,7 +265,7 @@ class BackendIntegrationTest {
         assertEquals(0, eventsSeen.get());
     }
 
-    @Test
+    @Test// Kiểm tra xuất/khôi phục snapshot JSON giữ nguyên toàn bộ bảng liên quan, không lộ mật khẩu gốc và chặn ghi đè lên file đã tồn tại.
     void snapshotRoundTripKeepsRelatedRowsAndRejectsOverwrite() throws Exception {
         long seller = user("seller_h", UserRole.SELLER);
         long bidder = user("bidder_i", UserRole.BIDDER);
@@ -291,6 +291,8 @@ class BackendIntegrationTest {
         assertThrows(IOException.class, () -> SnapshotService.restoreToNewDatabase(json, restoredPath));
     }
 
+
+    // Kiểm tra Observer phát tin ở ngoài khóa phiên: khi listener bị treo ở lần đặt giá đầu, luồng đặt giá tiếp theo vẫn chạy xong bình thường và giữ đúng thứ tự sự kiện.
     @Test
     void observerDoesNotHoldAuctionLock() throws Exception {
         long seller = user("seller_i", UserRole.SELLER);
@@ -328,7 +330,7 @@ class BackendIntegrationTest {
         }
     }
 
-    @Test
+    @Test// Kiểm tra chặn các thao tác trái quyền (người ngoài tạo phiên/xác nhận thanh toán, người bán tự đặt giá) và dữ liệu vẫn bền vững sau khi mở lại kết nối DB.
     void unauthorizedAuctionActionsAndDatabaseReopen() {
         long seller = user("seller_j", UserRole.SELLER);
         long outsider = user("seller_k", UserRole.SELLER);
