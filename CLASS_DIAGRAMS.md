@@ -9,10 +9,25 @@ Trong mỗi ô lớp, ngăn dưới ghi **các phương thức tiêu biểu** c�
 ## 1. Đường đi của một yêu cầu và sự kiện
 
 ```mermaid
-flowchart LR
+---
+config:
+  theme: neutral
+  look: classic
+  layout: elk
+  themeVariables:
+    fontFamily: "Arial, sans-serif"
+    fontSize: "15px"
+  htmlLabels: false
+  flowchart:
+    curve: stepAfter
+    nodeSpacing: 46
+    rankSpacing: 58
+    wrappingWidth: 330
+---
+flowchart TB
     UI[JavaFX controller] --> AC[AppController]
     AC --> SC[SocketClient]
-    SC <-->|TCP + JSON từng dòng| SS[SocketServer]
+    SC <-->|TCP + newline-delimited JSON| SS[SocketServer]
     SS --> CH[ClientHandler]
     CH --> RD[RequestDispatcher]
     RD --> SV[AuthService / ProductService / AuctionService]
@@ -29,46 +44,55 @@ flowchart LR
 ## 2. Common: người dùng và phiên đấu giá
 
 ```mermaid
+---
+config:
+  theme: neutral
+  look: classic
+  layout: elk
+  themeVariables:
+    fontFamily: "Arial, sans-serif"
+    fontSize: "15px"
+---
 classDiagram
-    direction LR
+    direction TB
     class Entity {
       <<abstract>>
-      +long getId()
+      +getId() long
     }
     class User {
       <<abstract>>
-      +String getUsername()
-      +String getDisplayName()
-      +UserRole getRole()
+      +getUsername() String
+      +getDisplayName() String
+      +getRole() UserRole
     }
     class Seller {
-      +UserRole getRole()
+      +getRole() UserRole
     }
     class Bidder {
-      +UserRole getRole()
+      +getRole() UserRole
     }
     class Admin {
-      +UserRole getRole()
+      +getRole() UserRole
     }
     class UserRole {
       <<enumeration>>
     }
     class Auction {
-      -long itemId
-      -AuctionStatus status
-      +boolean acceptsBidsAt(nowEpochMs)
-      +Auction transitionTo(AuctionStatus next)
+      -itemId : long
+      -status : AuctionStatus
+      +acceptsBidsAt(nowEpochMs) boolean
+      +transitionTo(AuctionStatus next) Auction
     }
     class AuctionStatus {
       <<enumeration>>
-      +boolean canTransitionTo(AuctionStatus next)
+      +canTransitionTo(AuctionStatus next) boolean
     }
     class BidTransaction {
-      -long auctionId
-      -long bidderUserId
-      +long getAuctionId()
-      +long getBidderUserId()
-      +long getAmountVnd()
+      -auctionId : long
+      -bidderUserId : long
+      +getAuctionId() long
+      +getBidderUserId() long
+      +getAmountVnd() long
     }
 
     Entity <|-- User
@@ -78,7 +102,7 @@ classDiagram
     User <|-- Bidder
     User <|-- Admin
     User ..> UserRole : returns
-    Auction --> AuctionStatus : holds
+    Auction --> AuctionStatus
 ```
 
 `Auction` và `BidTransaction` liên hệ với các bản ghi khác bằng ID trong dữ liệu, không bằng thuộc tính tham chiếu đối tượng Java.
@@ -86,47 +110,56 @@ classDiagram
 ## 3. Common: sản phẩm và Factory Method
 
 ```mermaid
+---
+config:
+  theme: neutral
+  look: classic
+  layout: elk
+  themeVariables:
+    fontFamily: "Arial, sans-serif"
+    fontSize: "15px"
+---
 classDiagram
-    direction LR
+    direction TB
     class Entity {
       <<abstract>>
-      +long getId()
+      +getId() long
     }
     class Item {
       <<abstract>>
-      +String getName()
-      +long getStartingPriceVnd()
-      +ItemCategory getCategory()
-      +String getDetail()
+      +getName() String
+      +getStartingPriceVnd() long
+      +getCategory() ItemCategory
+      +getDetail() String
     }
     class Electronics {
-      +ItemCategory getCategory()
-      +String getDetail()
+      +getCategory() ItemCategory
+      +getDetail() String
     }
     class Art {
-      +ItemCategory getCategory()
-      +String getDetail()
+      +getCategory() ItemCategory
+      +getDetail() String
     }
     class Vehicle {
-      +ItemCategory getCategory()
-      +String getDetail()
+      +getCategory() ItemCategory
+      +getDetail() String
     }
     class ItemFactory {
       <<abstract>>
-      +Item create(id, sellerId, ...)
+      +create(id, sellerId, ...) Item
     }
     class ElectronicsFactory {
-      +Item create(id, sellerId, ...)
+      +create(id, sellerId, ...) Item
     }
     class ArtFactory {
-      +Item create(id, sellerId, ...)
+      +create(id, sellerId, ...) Item
     }
     class VehicleFactory {
-      +Item create(id, sellerId, ...)
+      +create(id, sellerId, ...) Item
     }
     class ItemCategory {
       <<enumeration>>
-      +ItemFactory factory()
+      +factory() ItemFactory
     }
 
     Entity <|-- Item
@@ -136,7 +169,7 @@ classDiagram
     ItemFactory <|-- ElectronicsFactory
     ItemFactory <|-- ArtFactory
     ItemFactory <|-- VehicleFactory
-    ItemCategory --> ItemFactory : holds
+    ItemCategory --> ItemFactory
     ItemFactory ..> Item : returns
     ElectronicsFactory ..> Electronics : creates
     ArtFactory ..> Art : creates
@@ -148,23 +181,46 @@ Các factory tạo đối tượng sản phẩm tương ứng. Mũi tên nét đ
 ## 4. Common: thông điệp mạng
 
 ```mermaid
+---
+config:
+  theme: neutral
+  look: classic
+  layout: elk
+  themeVariables:
+    fontFamily: "Arial, sans-serif"
+    fontSize: "15px"
+---
 classDiagram
-    direction LR
+    direction TB
     class RequestMessage {
       <<record>>
-      +String requestId()
-      +RequestType type()
-      +String token()
+      -requestId : String
+      -type : RequestType
+      -token : String
+      -payload : JsonObject
+      +requestId() String
+      +type() RequestType
+      +token() String
+      +payload() JsonObject
     }
     class ResponseMessage {
       <<record>>
-      +ResponseMessage ok(requestId, payload)
-      +ResponseMessage error(requestId, code, message)
+      -requestId : String
+      -success : boolean
+      -payload : JsonObject
+      -errorCode : ErrorCode
+      -message : String
+      +ok(requestId, payload) ResponseMessage$
+      +error(requestId, code, message) ResponseMessage$
     }
     class EventMessage {
       <<record>>
-      +EventType type()
-      +long auctionId()
+      -type : EventType
+      -auctionId : long
+      -payload : JsonObject
+      +type() EventType
+      +auctionId() long
+      +payload() JsonObject
     }
     class RequestType {
       <<enumeration>>
@@ -176,21 +232,27 @@ classDiagram
       <<enumeration>>
     }
     class JsonCodec {
-      +String toJson(message)
-      +RequestMessage parseRequest(line)
-      +ResponseMessage parseResponse(line)
-      +EventMessage parseEvent(line)
+      +toJson(message) String$
+      +parseRequest(line) RequestMessage$
+      +parseResponse(line) ResponseMessage$
+      +parseEvent(line) EventMessage$
     }
     class LineFraming {
-      +String readLine(input)
+      +MAX_LINE_BYTES : int$
+      +readLine(input) String$
     }
 
-    RequestMessage --> RequestType : holds
-    ResponseMessage --> ErrorCode : holds
-    EventMessage --> EventType : holds
-    JsonCodec ..> RequestMessage : parses / encodes
-    JsonCodec ..> ResponseMessage : parses / encodes
-    JsonCodec ..> EventMessage : parses / encodes
+    class InvalidProtocolException {
+      +InvalidProtocolException(message, cause)
+    }
+
+    RequestMessage --> RequestType
+    ResponseMessage --> ErrorCode
+    EventMessage --> EventType
+    JsonCodec ..> RequestMessage : parses and encodes JSON
+    JsonCodec ..> ResponseMessage : parses and encodes JSON
+    JsonCodec ..> EventMessage : parses and encodes JSON
+    JsonCodec ..> InvalidProtocolException : throws on invalid messages
 ```
 
 `LineFraming` tách dữ liệu TCP thành từng dòng UTF-8. Các DTO (`UserDto`, `ItemDto`, `AuctionDto`, `BidDto`, `AutoBidDto`) là bản ghi dữ liệu chung được đưa vào nội dung thông điệp khi cần; chúng không kế thừa các lớp message.
@@ -198,76 +260,104 @@ classDiagram
 ## 5. Server: kết nối và phát sự kiện
 
 ```mermaid
+---
+config:
+  theme: neutral
+  look: classic
+  layout: elk
+  themeVariables:
+    fontFamily: "Arial, sans-serif"
+    fontSize: "15px"
+---
 classDiagram
-    direction LR
+    direction TB
     class ServerMain {
-      +main(args)
+      -DEFAULT_PORT : int$
+      +main(args) void$
     }
     class AntiSnipingPolicy {
       <<record>>
     }
     class SocketServer {
-      +start()
-      +port()
-      +awaitTermination()
-      +close()
-      -acceptLoop()
+      -listener : ServerSocket
+      -sessions : Set~ClientSession~
+      -handlers : ExecutorService
+      +start() void
+      +port() int
+      +awaitTermination() void
+      +close() void
+      -acceptLoop() void
     }
     class ClientSession {
-      +socket()
-      +send(message)
-      +sendFinal(message)
-      +close()
-      -writeLoop()
+      -socket : Socket
+      -outbound : ArrayBlockingQueue~Outbound~
+      -open : AtomicBoolean
+      -writer : Thread
+      +socket() Socket
+      +send(message) boolean
+      +sendFinal(message) void
+      +close() void
+      -writeLoop() void
     }
     class ClientHandler {
-      +run()
+      -session : ClientSession
+      -dispatcher : RequestDispatcher
+      -broadcaster : AuctionEventBroadcaster
+      +run() void
     }
     class RequestDispatcher {
-      +dispatch(request, session)
-      -handle(request, session)
+      -auth : AuthService
+      -products : ProductService
+      -auctions : AuctionService
+      +dispatch(request, session) ResponseMessage
+      -handle(request, session) JsonObject
     }
     class AuctionEventBroadcaster {
-      +subscribe(auctionId, session)
-      +unsubscribe(auctionId, session)
-      +unsubscribeAll(session)
-      +onAuctionEvent(event)
+      -publisher : AuctionEventPublisher
+      -subscribers : ConcurrentHashMap
+      +subscribe(auctionId, session) void
+      +unsubscribe(auctionId, session) void
+      +unsubscribeAll(session) void
+      +onAuctionEvent(event) void
     }
     class AuctionListener {
       <<interface>>
-      +void onAuctionEvent(EventMessage event)
+      +onAuctionEvent(event) void
     }
     class AuctionEventPublisher {
-      +enqueue(event)
-      +drain(auctionId)
-      +subscribe(auctionId, listener)
-      +unsubscribe(auctionId, listener)
-      +publish(event)
+      -listeners : ConcurrentHashMap
+      -pending : ConcurrentHashMap
+      +enqueue(event) void
+      +drain(auctionId) void
+      +subscribe(auctionId, listener) void
+      +unsubscribe(auctionId, listener) void
+      +publish(event) void
     }
     class AuctionScheduler {
-      +close()
+      +close() void
     }
     class AuctionService {
-      +placeBid(bidderId, auctionId, amountVnd)
-      +closeExpired(now)
+      +placeBid(bidderId, auctionId, amountVnd) BidResult
+      +closeExpired(now) int
     }
 
     ServerMain ..> SocketServer : creates
     ServerMain ..> AntiSnipingPolicy : configures
-    SocketServer *-- "0..*" ClientSession : creates / closes
+    SocketServer *-- "0..*" ClientSession : creates and closes
     SocketServer ..> ClientHandler : creates per connection
-    SocketServer --> RequestDispatcher : holds
-    SocketServer --> AuctionEventBroadcaster : holds
-    SocketServer --> AuctionService : holds
-    SocketServer --> AuctionScheduler : holds
-    ClientHandler --> ClientSession : holds
-    ClientHandler --> RequestDispatcher : holds
-    ClientHandler --> AuctionEventBroadcaster : holds
+    SocketServer --> RequestDispatcher
+    SocketServer --> AuctionEventBroadcaster
+    SocketServer --> AuctionService
+    SocketServer --> AuctionScheduler
+    ClientHandler --> ClientSession
+    ClientHandler --> RequestDispatcher : dispatches requests
+    ClientHandler --> AuctionEventBroadcaster
     AuctionEventBroadcaster ..|> AuctionListener
-    AuctionEventBroadcaster --> AuctionEventPublisher : holds
-    AuctionEventBroadcaster --> ClientSession : subscribers
-    AuctionEventPublisher --> AuctionListener : subscribers
-    AuctionScheduler --> AuctionService : holds
+    AuctionEventBroadcaster --> AuctionEventPublisher
+    AuctionEventBroadcaster --> ClientSession : tracks subscribers by auction
+    AuctionEventPublisher --> AuctionListener : tracks listeners by auction
+    AuctionScheduler --> AuctionService
+    RequestDispatcher --> AuctionService : calls auction service
 ```
 
 `SocketServer` tạo một `ClientSession` cho mỗi kết nối và đóng các session khi server dừng. `ClientHandler` đọc request; `RequestDispatcher` chọn service; `AuctionEventBroadcaster` nhận event qua `AuctionListener` rồi gửi tới session đã theo dõi phiên đấu giá.
@@ -275,6 +365,15 @@ classDiagram
 ## 6. Server: nghiệp vụ và lưu trữ
 
 ```mermaid
+---
+config:
+  theme: neutral
+  look: classic
+  layout: elk
+  themeVariables:
+    fontFamily: "Arial, sans-serif"
+    fontSize: "15px"
+---
 classDiagram
     direction LR
     class RequestDispatcher {
@@ -354,29 +453,29 @@ classDiagram
       +delete(connection, ...)
     }
 
-    RequestDispatcher --> AuthService : holds
-    RequestDispatcher --> ProductService : holds
-    RequestDispatcher --> AuctionService : holds
-    AuthService --> Database : holds
-    ProductService --> Database : holds
-    AuctionService --> Database : holds
-    AuthService --> UserDao : holds
-    ProductService --> UserDao : holds
-    ProductService --> ItemDao : holds
-    ProductService --> AuctionDao : holds
-    AuctionService --> UserDao : holds
-    AuctionService --> ItemDao : holds
-    AuctionService --> AuctionDao : holds
-    AuctionService --> BidDao : holds
-    AuctionService --> AutoBidDao : holds
-    AuctionService --> AntiSnipingPolicy : holds
-    AuctionService --> AuctionEventPublisher : holds
+    RequestDispatcher --> AuthService
+    RequestDispatcher --> ProductService
+    RequestDispatcher --> AuctionService
+    AuthService --> Database
+    ProductService --> Database
+    AuctionService --> Database
+    AuthService --> UserDao
+    ProductService --> UserDao
+    ProductService --> ItemDao
+    ProductService --> AuctionDao
+    AuctionService --> UserDao
+    AuctionService --> ItemDao
+    AuctionService --> AuctionDao
+    AuctionService --> BidDao
+    AuctionService --> AutoBidDao
+    AuctionService --> AntiSnipingPolicy
+    AuctionService --> AuctionEventPublisher
     AuthService ..> Transactions : calls
     ProductService ..> Transactions : calls
     AuctionService ..> Transactions : calls
     Transactions ..> Database : opens connections
-    AuctionService ..> Auction : validates bid time
-    BidDao ..> BidTransaction : maps stored bid
+    AuctionService ..> Auction : checks bidding time
+    BidDao ..> BidTransaction : maps stored bids
 ```
 
 Các service giữ DAO làm thuộc tính và dùng `Transactions` để truy cập SQLite. `Transactions.write()` dùng `BEGIN IMMEDIATE` để giành quyền ghi trước các câu lệnh đọc trong giao dịch. `AuctionService` dùng `Auction` để kiểm tra thời gian đặt giá. `BidDao` đưa dữ liệu đã ghi qua `BidTransaction` trước khi trả DTO.
@@ -384,81 +483,111 @@ Các service giữ DAO làm thuộc tính và dùng `Transactions` để truy c�
 ## 7. Client: giao diện và socket
 
 ```mermaid
+---
+config:
+  theme: neutral
+  look: classic
+  layout: elk
+  themeVariables:
+    fontFamily: "Arial, sans-serif"
+    fontSize: "15px"
+---
 classDiagram
     direction LR
     class ClientMain {
-      +main(args)
-      +start(stage)
-      +stop()
+      -app : AppController
+      +main(args) void$
+      +start(stage) void
+      +stop() void
     }
     class AppController {
-      +host()
-      +selectHost(nextHost)
-      +connect()
-      +request(type, payload)
-      +signedIn(token, user)
-      +show(name)
-      +logout()
-      +close()
+      -host : String
+      -port : int
+      -socket : SocketClient
+      -screen : Screen
+      +host() String
+      +selectHost(nextHost) void
+      +connect() CompletableFuture~Void~
+      +request(type, payload) CompletableFuture~ResponseMessage~
+      +signedIn(token, user) void
+      +show(name) void
+      +logout() void
+      +close() void
     }
     class SocketClient {
-      +connect(host, port)
-      +connectAsync(host, port)
-      +send(request)
-      +addEventListener(listener)
-      +latestAuction(auctionId)
-      +close()
+      -socket : Socket
+      -pending : ConcurrentHashMap
+      -outgoing : ArrayBlockingQueue~String~
+      -reader : Thread
+      -writer : Thread
+      +connect(host, port) void
+      +connectAsync(host, port) CompletableFuture~Void~
+      +request(type, token, payload) CompletableFuture~ResponseMessage~
+      +send(request) CompletableFuture~ResponseMessage~
+      +addEventListener(listener) void
+      +latestAuction(auctionId) AuctionDto
+      +close() void
+      -readLoop() void
+      -writeLoop() void
     }
     class Screen {
       <<interface>>
-      +void setApp(AppController app)
-      +void leave()
+      +setApp(app) void
+      +leave() void
     }
     class LoginController {
-      +setApp(app)
-      -login()
-      -register()
+      -app : AppController
+      +setApp(app) void
+      -login() void
+      -register() void
     }
     class RegisterController {
-      +setApp(app)
-      -register()
-      -back()
+      -app : AppController
+      +setApp(app) void
+      -register() void
+      -back() void
     }
     class AuctionsController {
-      +setApp(app)
-      -refresh()
-      -detail()
-      -logout()
+      -app : AppController
+      +setApp(app) void
+      -refresh() void
+      -detail() void
+      -logout() void
     }
     class DetailController {
-      +setApp(app)
-      +open(id)
-      +leave()
-      -bid()
-      -history()
-      -setAutoBid()
+      -app : AppController
+      -auctionId : long
+      +setApp(app) void
+      +open(id) void
+      +leave() void
+      -bid() void
+      -history() void
+      -setAutoBid() void
     }
     class SellerController {
-      +setApp(app)
-      -createItem()
-      -updateItem()
-      -deleteItem()
-      -createAuction()
+      -app : AppController
+      +setApp(app) void
+      -createItem() void
+      -updateItem() void
+      -deleteItem() void
+      -createAuction() void
     }
     class AdminController {
-      +setApp(app)
-      -refresh()
-      -markPaid()
-      -cancel()
+      -app : AppController
+      +setApp(app) void
+      -refresh() void
+      -markPaid() void
+      -cancel() void
     }
     class ResultController {
-      +setApp(app)
-      +open(id)
-      -refresh()
+      -app : AppController
+      +setApp(app) void
+      +open(id) void
+      -refresh() void
     }
 
-    ClientMain --> AppController : holds
-    AppController *-- SocketClient : creates / closes
+    ClientMain --> AppController
+    AppController *-- SocketClient : creates and closes
     AppController --> Screen : current screen
     LoginController ..|> Screen
     RegisterController ..|> Screen
@@ -467,13 +596,13 @@ classDiagram
     SellerController ..|> Screen
     AdminController ..|> Screen
     ResultController ..|> Screen
-    LoginController --> AppController : holds
-    RegisterController --> AppController : holds
-    AuctionsController --> AppController : holds
-    DetailController --> AppController : holds
-    SellerController --> AppController : holds
-    AdminController --> AppController : holds
-    ResultController --> AppController : holds
+    AppController <-- LoginController
+    AppController <-- RegisterController
+    AppController <-- AuctionsController
+    AppController <-- DetailController
+    AppController <-- SellerController
+    AppController <-- AdminController
+    AppController <-- ResultController
 ```
 
 `AppController` quản lý màn hình và kết nối. `LoginController` chuyển địa chỉ máy chủ do người dùng nhập cho `AppController`. Khi địa chỉ đổi, `AppController` đóng kết nối cũ. `SocketClient` nhận phản hồi và sự kiện ở luồng riêng để controller cập nhật JavaFX.
