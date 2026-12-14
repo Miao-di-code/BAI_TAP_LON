@@ -128,12 +128,19 @@ Nếu `TcpTestSucceeded` là `False`, kiểm tra máy khách đã vào đúng Wi
 ## Chức năng đã hoàn thành
 
 ✓ **Tài khoản và phân quyền.** Đăng ký Seller hoặc Bidder, đăng nhập, đăng xuất và kiểm tra quyền tại server. Tài khoản Admin được tạo ở phía server.
+
 ✓ **Quản lý sản phẩm và phiên.** Seller thêm, sửa, xóa sản phẩm theo quyền và trạng thái, rồi đặt lịch tạo phiên đấu giá.
+
 ✓ **Đặt giá thời gian thực.** Server kiểm tra lượt đặt giá, xử lý các lượt gửi đồng thời và gửi giá mới tới client đang xem.
+
 ✓ **Kết thúc phiên và quản trị.** Server tự đóng phiên, xác định người thắng và lưu lịch sử. Admin có thể xác nhận thanh toán hoặc hủy phiên theo trạng thái cho phép.
+
 ✓ **Auto-bid.** Bidder thiết lập giá tối đa và bước tăng, rồi có thể tắt cấu hình trong màn chi tiết.
+
 ✓ **Gia hạn sát giờ.** Một lượt đặt giá hợp lệ trong 30 giây cuối gia hạn thêm 30 giây theo cấu hình mặc định.
+
 ✓ **Biểu đồ giá.** Biểu đồ đường và lịch sử tự cập nhật khi có lượt đặt giá mới.
+
 ✓ **Sao lưu và khôi phục.** Máy chủ hỗ trợ xuất snapshot JSON và khôi phục sang database mới.
 
 ## Kiểm thử
