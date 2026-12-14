@@ -152,3 +152,5 @@ mvn -B clean verify
 Maven chạy JUnit, Checkstyle và JaCoCo. Báo cáo nằm trong `target/surefire-reports/` và `target/site/jacoco/` của từng module. GitHub Actions kiểm tra ngưỡng 60% số dòng tính chung ba module.
 
 ## Video demo
+
+Link video: https://youtu.be/AQxXl1J6nA4
